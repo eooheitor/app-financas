@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0d14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Controle financeiro pessoal inteligente" />
+  <title>Finvault — Controle Financeiro</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0b0d14; --surface: #12151f; --surface2: #1a1e2e; --surface3: #222740;
+      --border: rgba(255,255,255,0.07); --border2: rgba(255,255,255,0.12);
+      --text: #f0f2ff; --text2: #9ba3c8; --text3: #5a6080;
+      --green: #2dd67a; --green-dim: rgba(45,214,122,0.12);
+      --red: #ff5c7a; --red-dim: rgba(255,92,122,0.12);
+      --blue: #4f8eff; --blue-dim: rgba(79,142,255,0.12);
+      --amber: #ffb547; --amber-dim: rgba(255,181,71,0.12);
+      --purple: #a78bfa; --purple-dim: rgba(167,139,250,0.12);
+      --accent: #4f8eff; --radius: 16px; --radius-sm: 10px;
+      --font-display: 'Syne', sans-serif; --font-body: 'DM Sans', sans-serif;
+      --nav-height: 68px; --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    html { scroll-behavior:smooth; }
+    body { background:var(--bg); color:var(--text); font-family:var(--font-body); font-size:15px; min-height:100dvh; overflow-x:hidden; -webkit-font-smoothing:antialiased; }
+    body::before { content:''; position:fixed; inset:0; background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E"); pointer-events:none; z-index:1000; opacity:0.4; }
+    ::-webkit-scrollbar { width:4px; } ::-webkit-scrollbar-track { background:transparent; } ::-webkit-scrollbar-thumb { background:var(--surface3); border-radius:4px; }
+    #app { display:flex; flex-direction:column; min-height:100dvh; }
+
+    /* ── AUTH SCREEN ── */
+    #auth-screen {
+      display:flex; align-items:center; justify-content:center;
+      min-height:100dvh; padding:24px;
+      background: radial-gradient(ellipse at 50% 0%, rgba(79,142,255,0.08) 0%, transparent 60%), var(--bg);
+    }
+    .auth-box { width:100%; max-width:400px; }
+    .auth-logo {
+      font-family:var(--font-display); font-size:32px; font-weight:800; letter-spacing:-1px;
+      background:linear-gradient(135deg,#fff 0%,var(--blue) 100%);
+      -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+      margin-bottom:6px;
+    }
+    .auth-tagline { font-size:14px; color:var(--text3); margin-bottom:32px; }
+    .auth-tabs { display:grid; grid-template-columns:1fr 1fr; gap:4px; background:var(--surface2); border-radius:12px; padding:4px; margin-bottom:24px; }
+    .auth-tab { padding:10px; border-radius:9px; border:none; background:transparent; font-family:var(--font-body); font-size:14px; font-weight:500; color:var(--text3); cursor:pointer; transition:all .2s; }
+    .auth-tab.active { background:var(--surface3); color:var(--text); }
+    .auth-form { display:none; }
+    .auth-form.active { display:block; animation:fadeUp .25s ease; }
+    .auth-divider { display:flex; align-items:center; gap:12px; margin:16px 0; }
+    .auth-divider::before, .auth-divider::after { content:''; flex:1; height:1px; background:var(--border2); }
+    .auth-divider span { font-size:12px; color:var(--text3); }
+    .btn-google {
+      width:100%; padding:13px; background:var(--surface2); border:1px solid var(--border2);
+      border-radius:var(--radius-sm); font-family:var(--font-body); font-size:14px; font-weight:500;
+      color:var(--text); cursor:pointer; transition:all .2s; display:flex; align-items:center; justify-content:center; gap:10px;
+    }
+    .btn-google:hover { background:var(--surface3); }
+    .google-icon { width:18px; height:18px; }
+    .auth-error { background:var(--red-dim); border:1px solid rgba(255,92,122,.2); border-radius:10px; padding:12px 14px; font-size:13px; color:var(--red); margin-bottom:14px; display:none; }
+    .auth-error.show { display:block; animation:fadeUp .2s ease; }
+    .auth-success { background:var(--green-dim); border:1px solid rgba(45,214,122,.2); border-radius:10px; padding:12px 14px; font-size:13px; color:var(--green); margin-bottom:14px; display:none; }
+    .auth-success.show { display:block; animation:fadeUp .2s ease; }
+
+    /* ── LOADING ── */
+    #loading-screen { display:flex; align-items:center; justify-content:center; min-height:100dvh; flex-direction:column; gap:16px; }
+    .spinner { width:36px; height:36px; border:3px solid var(--surface3); border-top-color:var(--accent); border-radius:50%; animation:spin .7s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    @keyframes fadeUp { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+
+    /* ── HEADER ── */
+    .header { position:sticky; top:0; z-index:50; padding:14px 20px; background:rgba(11,13,20,.88); backdrop-filter:blur(20px); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+    .header-logo { font-family:var(--font-display); font-size:20px; font-weight:800; letter-spacing:-.5px; background:linear-gradient(135deg,#fff 0%,var(--blue) 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    .header-user { display:flex; align-items:center; gap:8px; }
+    .user-avatar { width:32px; height:32px; background:linear-gradient(135deg,var(--blue),var(--purple)); border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; color:white; cursor:pointer; }
+    .header-actions { display:flex; gap:8px; }
+    .icon-btn { width:36px; height:36px; background:var(--surface2); border:1px solid var(--border); border-radius:10px; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:16px; transition:all .2s; }
+    .icon-btn:hover { background:var(--surface3); transform:scale(1.05); }
+
+    /* ── MAIN ── */
+    .main { flex:1; padding:20px; padding-bottom:calc(var(--nav-height) + var(--safe-bottom) + 20px); max-width:480px; margin:0 auto; width:100%; }
+    .page { display:none; animation:fadeUp .3s ease; }
+    .page.active { display:block; }
+
+    /* ── BOTTOM NAV ── */
+    .bottom-nav { position:fixed; bottom:0; left:0; right:0; z-index:50; height:calc(var(--nav-height) + var(--safe-bottom)); padding-bottom:var(--safe-bottom); background:rgba(11,13,20,.92); backdrop-filter:blur(24px); border-top:1px solid var(--border); display:flex; align-items:center; justify-content:space-around; }
+    .nav-item { display:flex; flex-direction:column; align-items:center; gap:4px; padding:8px 12px; cursor:pointer; transition:all .2s; flex:1; position:relative; }
+    .nav-item .nav-icon { font-size:20px; transition:transform .2s; }
+    .nav-item .nav-label { font-size:10px; font-weight:500; color:var(--text3); transition:color .2s; letter-spacing:.3px; }
+    .nav-item.active .nav-label { color:var(--accent); }
+    .nav-item.active .nav-icon { transform:scale(1.1); }
+    .nav-item.active::after { content:''; position:absolute; bottom:-1px; width:24px; height:2px; background:var(--accent); border-radius:2px; }
+
+    /* ── FAB ── */
+    .fab { position:fixed; bottom:calc(var(--nav-height) + var(--safe-bottom) + 16px); right:20px; z-index:60; width:56px; height:56px; background:linear-gradient(135deg,var(--blue) 0%,#7c3aed 100%); border:none; border-radius:16px; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:24px; color:white; box-shadow:0 8px 32px rgba(79,142,255,.4); transition:all .2s; }
+    .fab:hover { transform:scale(1.08) translateY(-2px); box-shadow:0 12px 40px rgba(79,142,255,.5); }
+    .fab:active { transform:scale(.96); }
+
+    /* ── CARDS ── */
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px; margin-bottom:12px; }
+    .card-sm { padding:14px 16px; }
+
+    /* ── BALANCE HERO ── */
+    .balance-hero { background:linear-gradient(135deg,#1a1e2e 0%,#0f1320 100%); border:1px solid var(--border2); border-radius:20px; padding:28px 24px; margin-bottom:16px; position:relative; overflow:hidden; }
+    .balance-hero::before { content:''; position:absolute; top:-40px; right:-40px; width:140px; height:140px; background:radial-gradient(circle,rgba(79,142,255,.15) 0%,transparent 70%); border-radius:50%; }
+    .balance-label { font-size:12px; font-weight:500; color:var(--text3); text-transform:uppercase; letter-spacing:1px; margin-bottom:8px; }
+    .balance-amount { font-family:var(--font-display); font-size:36px; font-weight:700; letter-spacing:-1.5px; line-height:1; margin-bottom:4px; }
+    .balance-amount.positive { color:var(--green); } .balance-amount.negative { color:var(--red); } .balance-amount.neutral { color:var(--text); }
+    .balance-date { font-size:12px; color:var(--text3); }
+
+    /* ── WALLET CARD ── */
+    .wallet-card { background:linear-gradient(135deg,#1a2535 0%,#0f1a28 100%); border:1px solid rgba(79,142,255,.25); border-radius:20px; padding:20px 24px; margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; position:relative; overflow:hidden; cursor:pointer; transition:border-color .2s; }
+    .wallet-card:hover { border-color:rgba(79,142,255,.5); }
+    .wallet-card::before { content:''; position:absolute; bottom:-20px; right:-20px; width:100px; height:100px; background:radial-gradient(circle,rgba(79,142,255,.12) 0%,transparent 70%); border-radius:50%; }
+    .wallet-label { font-size:11px; font-weight:600; color:var(--text3); text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; }
+    .wallet-value { font-family:var(--font-display); font-size:28px; font-weight:700; color:var(--blue); letter-spacing:-1px; }
+    .wallet-edit-hint { font-size:11px; color:var(--text3); margin-top:4px; }
+    .wallet-icon { font-size:36px; opacity:.7; }
+
+    /* ── STAT ROW ── */
+    .stat-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
+    .stat-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px; }
+    .stat-icon { font-size:20px; margin-bottom:8px; }
+    .stat-label { font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:.8px; margin-bottom:4px; }
+    .stat-value { font-family:var(--font-display); font-size:20px; font-weight:700; }
+    .stat-value.income { color:var(--green); } .stat-value.expense { color:var(--red); }
+
+    /* ── SECTION TITLE ── */
+    .section-title { font-family:var(--font-display); font-size:14px; font-weight:700; color:var(--text2); text-transform:uppercase; letter-spacing:1.2px; margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; }
+    .section-title a { font-family:var(--font-body); font-size:12px; color:var(--accent); text-decoration:none; font-weight:500; text-transform:none; letter-spacing:0; }
+
+    /* ── TX ITEM ── */
+    .tx-item { display:flex; align-items:center; gap:14px; padding:14px 0; border-bottom:1px solid var(--border); transition:opacity .2s; }
+    .tx-item:last-child { border-bottom:none; padding-bottom:0; } .tx-item:first-child { padding-top:0; }
+    .tx-icon { width:42px; height:42px; flex-shrink:0; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:18px; }
+    .tx-info { flex:1; min-width:0; }
+    .tx-name { font-weight:500; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .tx-cat { font-size:12px; color:var(--text3); margin-top:2px; }
+    .tx-right { text-align:right; flex-shrink:0; }
+    .tx-amount { font-family:var(--font-display); font-size:15px; font-weight:700; }
+    .tx-amount.income { color:var(--green); } .tx-amount.expense { color:var(--red); }
+    .tx-date { font-size:11px; color:var(--text3); margin-top:2px; }
+
+    /* ── CHART ── */
+    .chart-wrap { position:relative; height:220px; display:flex; align-items:center; justify-content:center; }
+    .chart-wrap canvas { max-height:220px !important; }
+    .chart-legend { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; justify-content:center; }
+    .legend-item { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text2); }
+    .legend-dot { width:8px; height:8px; border-radius:50%; }
+
+    /* ── PROGRESS ── */
+    .progress-track { height:8px; background:var(--surface3); border-radius:99px; overflow:hidden; margin-top:10px; }
+    .progress-fill { height:100%; background:linear-gradient(90deg,var(--blue) 0%,var(--purple) 100%); border-radius:99px; transition:width .6s cubic-bezier(.34,1.56,.64,1); }
+
+    /* ── VAULT CARD ── */
+    .vault-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px; margin-bottom:12px; position:relative; overflow:hidden; }
+    .vault-card::after { content:'🔐'; position:absolute; right:16px; top:16px; font-size:28px; opacity:.2; }
+    .vault-name { font-family:var(--font-display); font-size:16px; font-weight:700; margin-bottom:4px; }
+    .vault-meta { font-size:12px; color:var(--text3); display:flex; gap:12px; margin-bottom:12px; }
+    .vault-amounts { display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:6px; }
+    .vault-current { font-family:var(--font-display); font-size:22px; font-weight:700; color:var(--blue); }
+    .vault-target { font-size:13px; color:var(--text3); }
+    .vault-pct { font-size:12px; font-weight:600; color:var(--purple); margin-top:6px; }
+    .vault-actions { display:flex; gap:8px; margin-top:14px; }
+
+    /* ── RECURRING ── */
+    .rec-item { display:flex; align-items:center; gap:14px; padding:14px 0; border-bottom:1px solid var(--border); }
+    .rec-item:last-child { border-bottom:none; padding-bottom:0; } .rec-item:first-child { padding-top:0; }
+    .rec-badge { font-size:10px; font-weight:600; padding:3px 8px; border-radius:99px; margin-top:3px; display:inline-block; }
+    .rec-badge.income { background:var(--green-dim); color:var(--green); } .rec-badge.expense { background:var(--red-dim); color:var(--red); }
+    .rec-day-badge { font-size:10px; color:var(--text3); background:var(--surface3); border-radius:6px; padding:2px 7px; margin-top:3px; display:inline-block; }
+
+    /* ── BUTTONS ── */
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:12px 20px; border-radius:var(--radius-sm); font-family:var(--font-body); font-size:14px; font-weight:500; cursor:pointer; border:none; transition:all .2s; white-space:nowrap; }
+    .btn-primary { background:var(--accent); color:white; box-shadow:0 4px 16px rgba(79,142,255,.3); }
+    .btn-primary:hover { background:#6ba3ff; box-shadow:0 6px 20px rgba(79,142,255,.4); transform:translateY(-1px); }
+    .btn-primary:disabled { opacity:.5; pointer-events:none; }
+    .btn-secondary { background:var(--surface2); color:var(--text); border:1px solid var(--border2); }
+    .btn-secondary:hover { background:var(--surface3); }
+    .btn-danger { background:var(--red-dim); color:var(--red); border:1px solid rgba(255,92,122,.2); }
+    .btn-green { background:var(--green-dim); color:var(--green); border:1px solid rgba(45,214,122,.2); }
+    .btn-sm { padding:8px 14px; font-size:13px; border-radius:8px; }
+    .btn-full { width:100%; }
+
+    /* ── MODAL ── */
+    .modal-overlay { position:fixed; inset:0; z-index:200; background:rgba(0,0,0,.7); backdrop-filter:blur(8px); display:flex; align-items:flex-end; justify-content:center; opacity:0; pointer-events:none; transition:opacity .25s; }
+    .modal-overlay.open { opacity:1; pointer-events:all; }
+    .modal { background:var(--surface); border:1px solid var(--border2); border-radius:24px 24px 0 0; padding:28px 24px calc(28px + var(--safe-bottom)); width:100%; max-width:480px; transform:translateY(100%); transition:transform .3s cubic-bezier(.34,1.2,.64,1); max-height:90dvh; overflow-y:auto; }
+    .modal-overlay.open .modal { transform:translateY(0); }
+    .modal-handle { width:36px; height:4px; background:var(--surface3); border-radius:99px; margin:0 auto 24px; }
+    .modal-title { font-family:var(--font-display); font-size:20px; font-weight:700; margin-bottom:20px; }
+
+    /* ── FORMS ── */
+    .form-group { margin-bottom:16px; }
+    .form-label { display:block; font-size:12px; font-weight:500; color:var(--text3); text-transform:uppercase; letter-spacing:.8px; margin-bottom:8px; }
+    .form-input, .form-select { width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:13px 16px; font-family:var(--font-body); font-size:15px; color:var(--text); transition:border-color .2s; appearance:none; }
+    .form-input:focus, .form-select:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(79,142,255,.1); }
+    .form-input::placeholder { color:var(--text3); }
+
+    /* ── TOGGLES ── */
+    .toggle-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
+    .toggle-btn { padding:12px; border-radius:var(--radius-sm); border:1px solid var(--border); background:var(--surface2); font-family:var(--font-body); font-size:14px; font-weight:500; cursor:pointer; transition:all .2s; text-align:center; color:var(--text2); }
+    .toggle-btn.active-income { background:var(--green-dim); border-color:var(--green); color:var(--green); }
+    .toggle-btn.active-expense { background:var(--red-dim); border-color:var(--red); color:var(--red); }
+    .cat-grid { display:flex; flex-wrap:wrap; gap:8px; }
+    .cat-chip { padding:7px 14px; border-radius:99px; border:1px solid var(--border); background:var(--surface2); font-size:13px; cursor:pointer; transition:all .2s; white-space:nowrap; }
+    .cat-chip.selected { background:var(--blue-dim); border-color:var(--blue); color:var(--blue); }
+    .filter-row { display:flex; gap:8px; margin-bottom:16px; overflow-x:auto; padding-bottom:2px; scrollbar-width:none; }
+    .filter-row::-webkit-scrollbar { display:none; }
+    .filter-pill { padding:7px 16px; border-radius:99px; border:1px solid var(--border); background:var(--surface2); font-size:13px; font-weight:500; cursor:pointer; transition:all .2s; white-space:nowrap; color:var(--text2); }
+    .filter-pill.active { background:var(--blue-dim); border-color:var(--blue); color:var(--blue); }
+    .period-row { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:16px; }
+    .period-btn { padding:8px; border-radius:8px; border:1px solid var(--border); background:var(--surface2); font-size:12px; font-weight:500; cursor:pointer; transition:all .2s; color:var(--text2); text-align:center; }
+    .period-btn.active { background:var(--blue-dim); border-color:var(--blue); color:var(--blue); }
+
+    /* ── MISC ── */
+    .empty-state { text-align:center; padding:40px 20px; color:var(--text3); }
+    .empty-icon { font-size:48px; margin-bottom:12px; opacity:.5; }
+    .empty-text { font-size:14px; }
+    .delete-btn { width:28px; height:28px; background:var(--red-dim); border:none; border-radius:8px; color:var(--red); cursor:pointer; font-size:14px; display:flex; align-items:center; justify-content:center; transition:all .2s; flex-shrink:0; }
+    .delete-btn:hover { background:rgba(255,92,122,.2); }
+    .toast { position:fixed; bottom:calc(var(--nav-height) + var(--safe-bottom) + 80px); left:50%; transform:translateX(-50%) translateY(20px); background:var(--surface3); border:1px solid var(--border2); border-radius:12px; padding:12px 20px; font-size:14px; font-weight:500; z-index:300; opacity:0; pointer-events:none; transition:all .3s; white-space:nowrap; }
+    .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+    .toast.success { border-color:rgba(45,214,122,.4); color:var(--green); }
+    .toast.error { border-color:rgba(255,92,122,.4); color:var(--red); }
+    .page-header { margin-bottom:20px; }
+    .page-title { font-family:var(--font-display); font-size:26px; font-weight:800; letter-spacing:-.5px; }
+    .page-subtitle { font-size:13px; color:var(--text3); margin-top:4px; }
+    .switch { position:relative; display:inline-block; width:44px; height:24px; }
+    .switch input { opacity:0; width:0; height:0; }
+    .slider { position:absolute; cursor:pointer; inset:0; background:var(--surface3); border-radius:24px; transition:.3s; }
+    .slider::before { content:''; position:absolute; height:18px; width:18px; left:3px; bottom:3px; background:white; border-radius:50%; transition:.3s; }
+    input:checked + .slider { background:var(--accent); }
+    input:checked + .slider::before { transform:translateX(20px); }
+
+    /* ── PROFILE DROPDOWN ── */
+    .profile-menu { position:absolute; top:calc(100% + 8px); right:20px; background:var(--surface); border:1px solid var(--border2); border-radius:14px; padding:8px; min-width:220px; z-index:100; box-shadow:0 16px 48px rgba(0,0,0,.4); display:none; animation:fadeUp .2s ease; }
+    .profile-menu.open { display:block; }
+    .profile-email { font-size:12px; color:var(--text3); padding:8px 12px 12px; border-bottom:1px solid var(--border); margin-bottom:8px; }
+    .profile-item { padding:10px 12px; border-radius:8px; font-size:14px; cursor:pointer; transition:background .15s; }
+    .profile-item:hover { background:var(--surface2); }
+    .profile-item.danger { color:var(--red); }
+
+    /* ── DB LOADING ── */
+    .db-loading { display:flex; align-items:center; justify-content:center; padding:40px; }
+    .db-loading .spinner { width:28px; height:28px; }
+  </style>
+</head>
+<body>
+
+<!-- LOADING SCREEN -->
+<div id="loading-screen">
+  <div class="spinner"></div>
+  <div style="font-size:13px;color:var(--text3)">Carregando...</div>
+</div>
+
+<!-- AUTH SCREEN -->
+<div id="auth-screen" style="display:none">
+  <div class="auth-box">
+    <div class="auth-logo">finvault</div>
+    <div class="auth-tagline">Seu controle financeiro pessoal</div>
+
+    <div class="auth-tabs">
+      <button class="auth-tab active" onclick="switchAuthTab('login')">Entrar</button>
+      <button class="auth-tab" onclick="switchAuthTab('signup')">Criar conta</button>
+    </div>
+
+    <!-- LOGIN FORM -->
+    <div class="auth-form active" id="login-form">
+      <div class="auth-error" id="login-error"></div>
+      <div class="form-group">
+        <label class="form-label">Email</label>
+        <input class="form-input" id="login-email" type="email" placeholder="seu@email.com" autocomplete="email" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Senha</label>
+        <input class="form-input" id="login-password" type="password" placeholder="••••••••" autocomplete="current-password" />
+      </div>
+      <button class="btn btn-primary btn-full" id="login-btn" onclick="doLogin()">Entrar</button>
+      <div class="auth-divider"><span>ou</span></div>
+      <button class="btn-google" onclick="doGoogleLogin()">
+        <svg class="google-icon" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.36-8.16 2.36-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/><path fill="none" d="M0 0h48v48H0z"/></svg>
+        Continuar com Google
+      </button>
+    </div>
+
+    <!-- SIGNUP FORM -->
+    <div class="auth-form" id="signup-form">
+      <div class="auth-error" id="signup-error"></div>
+      <div class="auth-success" id="signup-success"></div>
+      <div class="form-group">
+        <label class="form-label">Nome</label>
+        <input class="form-input" id="signup-name" type="text" placeholder="Seu nome" autocomplete="name" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email</label>
+        <input class="form-input" id="signup-email" type="email" placeholder="seu@email.com" autocomplete="email" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Senha</label>
+        <input class="form-input" id="signup-password" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password" />
+      </div>
+      <button class="btn btn-primary btn-full" id="signup-btn" onclick="doSignup()">Criar conta</button>
+      <div class="auth-divider"><span>ou</span></div>
+      <button class="btn-google" onclick="doGoogleLogin()">
+        <svg class="google-icon" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.36-8.16 2.36-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/><path fill="none" d="M0 0h48v48H0z"/></svg>
+        Continuar com Google
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app" style="display:none">
+  <header class="header">
+    <span class="header-logo">finvault</span>
+    <div class="header-user">
+      <button class="icon-btn" onclick="openNotifModal()" title="Notificações">🔔</button>
+      <div class="user-avatar" id="user-avatar" onclick="toggleProfileMenu()">?</div>
+    </div>
+    <div class="profile-menu" id="profile-menu">
+      <div class="profile-email" id="profile-email-display"></div>
+      <div class="profile-item" onclick="showPage('settings');closeProfileMenu()">⚙️ Configurações</div>
+      <div class="profile-item danger" onclick="doLogout()">🚪 Sair</div>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- DASHBOARD -->
+    <div class="page active" id="page-dashboard">
+      <div id="dashboard-content"><div class="db-loading"><div class="spinner"></div></div></div>
+    </div>
+
+    <!-- TRANSACTIONS -->
+    <div class="page" id="page-transactions">
+      <div class="page-header">
+        <div class="page-title">Transações</div>
+        <div class="page-subtitle">Histórico completo</div>
+      </div>
+      <div class="period-row" id="period-row">
+        <button class="period-btn active" onclick="setPeriod('day',this)">Hoje</button>
+        <button class="period-btn" onclick="setPeriod('week',this)">Semana</button>
+        <button class="period-btn" onclick="setPeriod('month',this)">Mês</button>
+        <button class="period-btn" onclick="setPeriod('all',this)">Tudo</button>
+      </div>
+      <div class="filter-row" id="cat-filter-row"></div>
+      <div id="tx-list"></div>
+    </div>
+
+    <!-- RECURRING -->
+    <div class="page" id="page-recurring">
+      <div class="page-header">
+        <div class="page-title">Fixos 🔁</div>
+        <div class="page-subtitle">Receitas e despesas recorrentes</div>
+      </div>
+      <button class="btn btn-primary btn-full" style="margin-bottom:10px" onclick="openRecurringModal()">+ Novo Item Fixo</button>
+      <button class="btn btn-secondary btn-full" style="margin-bottom:16px" onclick="applyRecurringToMonth()">📥 Lançar fixos no mês atual</button>
+      <div class="filter-row" id="rec-filter-row">
+        <span class="filter-pill active" onclick="setRecFilter('all',this)">Todos</span>
+        <span class="filter-pill" onclick="setRecFilter('income',this)">💚 Receitas</span>
+        <span class="filter-pill" onclick="setRecFilter('expense',this)">❤️ Despesas</span>
+      </div>
+      <div id="recurring-list"></div>
+    </div>
+
+    <!-- VAULTS -->
+    <div class="page" id="page-vaults">
+      <div class="page-header">
+        <div class="page-title">Cofres 🔐</div>
+        <div class="page-subtitle">Metas e objetivos financeiros</div>
+      </div>
+      <button class="btn btn-primary btn-full" style="margin-bottom:16px" onclick="openVaultModal()">+ Nova Meta</button>
+      <div id="vault-list"></div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="page" id="page-settings">
+      <div class="page-header">
+        <div class="page-title">Configurações</div>
+      </div>
+      <div class="card">
+        <div class="section-title" style="margin-bottom:16px">Dados</div>
+        <button class="btn btn-secondary btn-full" style="margin-bottom:10px" onclick="exportData()">📤 Exportar dados (JSON)</button>
+        <button class="btn btn-danger btn-full" onclick="clearAllData()">🗑️ Limpar todos os dados</button>
+      </div>
+      <div class="card">
+        <div class="section-title" style="margin-bottom:16px">Conta</div>
+        <button class="btn btn-danger btn-full" onclick="doLogout()">🚪 Sair da conta</button>
+      </div>
+      <div class="card">
+        <div class="section-title" style="margin-bottom:16px">Sobre</div>
+        <p style="font-size:13px;color:var(--text3);line-height:1.6"><strong style="color:var(--text)">Finvault v2.0</strong><br>Dados sincronizados em nuvem com Supabase.<br>Cada usuário tem seus dados isolados e seguros.</p>
+      </div>
+    </div>
+  </main>
+
+  <nav class="bottom-nav">
+    <div class="nav-item active" id="nav-dashboard" onclick="showPage('dashboard')"><span class="nav-icon">📊</span><span class="nav-label">Início</span></div>
+    <div class="nav-item" id="nav-transactions" onclick="showPage('transactions')"><span class="nav-icon">📋</span><span class="nav-label">Transações</span></div>
+    <div class="nav-item" id="nav-recurring" onclick="showPage('recurring')"><span class="nav-icon">🔁</span><span class="nav-label">Fixos</span></div>
+    <div class="nav-item" id="nav-vaults" onclick="showPage('vaults')"><span class="nav-icon">🔐</span><span class="nav-label">Cofres</span></div>
+  </nav>
+  <button class="fab" onclick="openTxModal()">＋</button>
+</div>
+
+<!-- ── MODALS ── -->
+<div class="modal-overlay" id="tx-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="tx-modal-title">Nova Transação</div>
+    <div class="toggle-row">
+      <button class="toggle-btn active-income" id="tx-type-income" onclick="setTxType('income')">💚 Receita</button>
+      <button class="toggle-btn" id="tx-type-expense" onclick="setTxType('expense')">❤️ Despesa</button>
+    </div>
+    <div class="form-group"><label class="form-label">Descrição</label><input class="form-input" id="tx-name" placeholder="Ex: Salário, Aluguel..." /></div>
+    <div class="form-group"><label class="form-label">Valor (R$)</label><input class="form-input" id="tx-amount" type="number" placeholder="0,00" min="0" step="0.01" /></div>
+    <div class="form-group"><label class="form-label">Data</label><input class="form-input" id="tx-date" type="date" /></div>
+    <div class="form-group">
+      <label class="form-label" style="margin-bottom:10px">Categoria</label>
+      <div class="cat-grid" id="cat-chips-income" style="display:flex"></div>
+      <div class="cat-grid" id="cat-chips-expense" style="display:none"></div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:8px">
+      <button class="btn btn-secondary" style="flex:1" onclick="closeTxModal()">Cancelar</button>
+      <button class="btn btn-primary" style="flex:2" id="tx-save-btn" onclick="saveTx()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="vault-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Nova Meta</div>
+    <div class="form-group"><label class="form-label">Nome da meta</label><input class="form-input" id="vault-name" placeholder="Ex: Viagem para Europa" /></div>
+    <div class="form-group"><label class="form-label">Valor alvo (R$)</label><input class="form-input" id="vault-target" type="number" placeholder="0,00" min="0" step="0.01" /></div>
+    <div class="form-group"><label class="form-label">Valor inicial (R$)</label><input class="form-input" id="vault-initial" type="number" placeholder="0,00" min="0" step="0.01" value="0" /></div>
+    <div class="form-group"><label class="form-label">Ícone</label><div class="cat-grid" id="vault-icon-picker"></div></div>
+    <div style="display:flex;gap:10px;margin-top:8px">
+      <button class="btn btn-secondary" style="flex:1" onclick="closeVaultModal()">Cancelar</button>
+      <button class="btn btn-primary" style="flex:2" onclick="saveVault()">Criar Meta</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="vault-add-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="vault-add-title">Adicionar ao Cofre</div>
+    <div class="form-group"><label class="form-label">Valor (R$)</label><input class="form-input" id="vault-add-amount" type="number" placeholder="0,00" min="0" step="0.01" /></div>
+    <div style="display:flex;gap:10px;margin-top:8px">
+      <button class="btn btn-secondary" style="flex:1" onclick="closeVaultAddModal()">Cancelar</button>
+      <button class="btn btn-primary" style="flex:2" onclick="confirmVaultAdd()">Adicionar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="wallet-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">💵 Ajustar Carteira</div>
+    <p style="font-size:13px;color:var(--text3);margin-bottom:16px">Defina o valor atual em dinheiro/conta disponível.</p>
+    <div class="form-group"><label class="form-label">Valor na carteira (R$)</label><input class="form-input" id="wallet-amount" type="number" placeholder="0,00" min="0" step="0.01" /></div>
+    <div style="display:flex;gap:10px;margin-top:8px">
+      <button class="btn btn-secondary" style="flex:1" onclick="closeWalletModal()">Cancelar</button>
+      <button class="btn btn-primary" style="flex:2" onclick="saveWallet()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="recurring-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Novo Item Fixo</div>
+    <div class="toggle-row">
+      <button class="toggle-btn active-income" id="rec-type-income" onclick="setRecType('income')">💚 Receita</button>
+      <button class="toggle-btn" id="rec-type-expense" onclick="setRecType('expense')">❤️ Despesa</button>
+    </div>
+    <div class="form-group"><label class="form-label">Descrição</label><input class="form-input" id="rec-name" placeholder="Ex: Salário, Aluguel..." /></div>
+    <div class="form-group"><label class="form-label">Valor (R$)</label><input class="form-input" id="rec-amount" type="number" placeholder="0,00" min="0" step="0.01" /></div>
+    <div class="form-group"><label class="form-label">Dia do mês (vencimento)</label><input class="form-input" id="rec-day" type="number" placeholder="Ex: 5" min="1" max="31" /></div>
+    <div class="form-group">
+      <label class="form-label" style="margin-bottom:10px">Categoria</label>
+      <div class="cat-grid" id="rec-cat-chips-income" style="display:flex"></div>
+      <div class="cat-grid" id="rec-cat-chips-expense" style="display:none"></div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:8px">
+      <button class="btn btn-secondary" style="flex:1" onclick="closeRecurringModal()">Cancelar</button>
+      <button class="btn btn-primary" style="flex:2" onclick="saveRecurring()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="notif-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Lembretes 🔔</div>
+    <p style="font-size:13px;color:var(--text3);margin-bottom:16px">Ative lembretes para manter suas finanças atualizadas.</p>
+    <div class="card card-sm" style="margin-bottom:10px;display:flex;align-items:center;justify-content:space-between">
+      <span style="font-size:14px">Lembrete diário (20h)</span>
+      <label class="switch"><input type="checkbox" id="notif-daily" onchange="toggleNotif('daily',this.checked)" /><span class="slider"></span></label>
+    </div>
+    <div class="card card-sm" style="margin-bottom:10px;display:flex;align-items:center;justify-content:space-between">
+      <span style="font-size:14px">Resumo semanal</span>
+      <label class="switch"><input type="checkbox" id="notif-weekly" onchange="toggleNotif('weekly',this.checked)" /><span class="slider"></span></label>
+    </div>
+    <button class="btn btn-secondary btn-full" style="margin-top:8px" onclick="document.getElementById('notif-modal').classList.remove('open')">Fechar</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ╔══════════════════════════════════════════════════════════╗
+// ║              FINVAULT v2 — SUPABASE EDITION              ║
+// ╚══════════════════════════════════════════════════════════╝
+
+// ── SUPABASE CONFIG ──
+// 🔧 SUBSTITUA COM SUAS CREDENCIAIS DO SUPABASE
+const SUPABASE_URL = '__SUPABASE_URL__';
+const SUPABASE_ANON_KEY = '__SUPABASE_ANON_KEY__';
+
+const { createClient } = supabase;
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// ── CATEGORIES & CONSTANTS ──
+const CATS_INCOME = [
+  { id:'salario', label:'Salário', icon:'💼' }, { id:'freelance', label:'Freelance', icon:'💻' },
+  { id:'investimento', label:'Investimento', icon:'📈' }, { id:'bonus', label:'Bônus', icon:'🎁' },
+  { id:'aluguel', label:'Aluguel', icon:'🏠' }, { id:'outros_r', label:'Outros', icon:'💰' },
+];
+const CATS_EXPENSE = [
+  { id:'alimentacao', label:'Alimentação', icon:'🍔' }, { id:'transporte', label:'Transporte', icon:'🚗' },
+  { id:'moradia', label:'Moradia', icon:'🏠' }, { id:'saude', label:'Saúde', icon:'💊' },
+  { id:'educacao', label:'Educação', icon:'📚' }, { id:'lazer', label:'Lazer', icon:'🎮' },
+  { id:'vestuario', label:'Vestuário', icon:'👕' }, { id:'assinatura', label:'Assinatura', icon:'📱' },
+  { id:'outros_d', label:'Outros', icon:'💸' },
+];
+const VAULT_ICONS = ['🚗','✈️','🏠','📱','💻','🎓','👶','💍','🏋️','🎸','🌴','🐕'];
+const CAT_COLORS = {
+  alimentacao:'#ff6b6b', transporte:'#ffd93d', moradia:'#6bcb77', saude:'#4d96ff',
+  educacao:'#a78bfa', lazer:'#ff9f43', vestuario:'#fd79a8', assinatura:'#00cec9', outros_d:'#b2bec3',
+  salario:'#2dd67a', freelance:'#4f8eff', investimento:'#a78bfa', bonus:'#ffb547', aluguel:'#6bcb77', outros_r:'#b2bec3',
+};
+
+// ── APP STATE ──
+let currentUser = null;
+let currentTxType = 'income', selectedCat = null;
+let currentPeriod = 'month', currentCatFilter = 'all';
+let currentRecType = 'income', selectedRecCat = null, currentRecFilter = 'all';
+let editingVaultId = null;
+let chartPie = null, chartBar = null;
+
+// In-memory cache (synced from DB)
+let cache = { transactions: [], vaults: [], recurring: [], wallet: null };
+
+// ── UTILS ──
+const fmt = n => new Intl.NumberFormat('pt-BR', { style:'currency', currency:'BRL' }).format(n);
+const fmtC = n => { if (Math.abs(n)>=1000) return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',notation:'compact',maximumFractionDigits:1}).format(n); return fmt(n); };
+const today = () => new Date().toISOString().split('T')[0];
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const getCatInfo = id => [...CATS_INCOME,...CATS_EXPENSE].find(c=>c.id===id) || {label:'Outros',icon:'💸'};
+
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast '+type+' show';
+  setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ── AUTH ──
+function switchAuthTab(tab) {
+  document.querySelectorAll('.auth-tab').forEach((b,i) => b.classList.toggle('active', (i===0&&tab==='login')||(i===1&&tab==='signup')));
+  document.getElementById('login-form').classList.toggle('active', tab==='login');
+  document.getElementById('signup-form').classList.toggle('active', tab==='signup');
+}
+
+async function doLogin() {
+  const email = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
+  const btn = document.getElementById('login-btn');
+  const err = document.getElementById('login-error');
+  if (!email || !password) { showAuthError('login', 'Preencha todos os campos'); return; }
+  btn.disabled = true; btn.textContent = 'Entrando...';
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  btn.disabled = false; btn.textContent = 'Entrar';
+  if (error) { showAuthError('login', translateAuthError(error.message)); }
+}
+
+async function doSignup() {
+  const name = document.getElementById('signup-name').value.trim();
+  const email = document.getElementById('signup-email').value.trim();
+  const password = document.getElementById('signup-password').value;
+  const btn = document.getElementById('signup-btn');
+  if (!name || !email || !password) { showAuthError('signup', 'Preencha todos os campos'); return; }
+  if (password.length < 6) { showAuthError('signup', 'Senha deve ter ao menos 6 caracteres'); return; }
+  btn.disabled = true; btn.textContent = 'Criando conta...';
+  const { error } = await sb.auth.signUp({ email, password, options: { data: { name } } });
+  btn.disabled = false; btn.textContent = 'Criar conta';
+  if (error) { showAuthError('signup', translateAuthError(error.message)); }
+  else {
+    document.getElementById('signup-success').textContent = '✅ Conta criada! Verifique seu email para confirmar.';
+    document.getElementById('signup-success').classList.add('show');
+  }
+}
+
+async function doGoogleLogin() {
+  const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.href } });
+  if (error) showToast('Erro ao conectar com Google', 'error');
+}
+
+async function doLogout() {
+  await sb.auth.signOut();
+  cache = { transactions:[], vaults:[], recurring:[], wallet:null };
+  currentUser = null;
+  closeProfileMenu();
+  showAuth();
+}
+
+function showAuthError(form, msg) {
+  const el = document.getElementById(form+'-error');
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 4000);
+}
+
+function translateAuthError(msg) {
+  if (msg.includes('Invalid login')) return 'Email ou senha inválidos';
+  if (msg.includes('Email not confirmed')) return 'Confirme seu email antes de entrar';
+  if (msg.includes('already registered')) return 'Este email já está cadastrado';
+  if (msg.includes('Password should')) return 'Senha muito fraca';
+  return msg;
+}
+
+// ── SCREENS ──
+function showLoading() {
+  document.getElementById('loading-screen').style.display = 'flex';
+  document.getElementById('auth-screen').style.display = 'none';
+  document.getElementById('app').style.display = 'none';
+}
+function showAuth() {
+  document.getElementById('loading-screen').style.display = 'none';
+  document.getElementById('auth-screen').style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
+}
+function showApp() {
+  document.getElementById('loading-screen').style.display = 'none';
+  document.getElementById('auth-screen').style.display = 'none';
+  document.getElementById('app').style.display = 'flex';
+}
+
+// ── USER SETUP ──
+function setupUserUI(user) {
+  currentUser = user;
+  const name = user.user_metadata?.name || user.email || '';
+  const initials = name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase() || '?';
+  document.getElementById('user-avatar').textContent = initials;
+  document.getElementById('profile-email-display').textContent = user.email;
+}
+
+// ── PROFILE MENU ──
+function toggleProfileMenu() {
+  document.getElementById('profile-menu').classList.toggle('open');
+}
+function closeProfileMenu() {
+  document.getElementById('profile-menu').classList.remove('open');
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('#user-avatar') && !e.target.closest('#profile-menu')) closeProfileMenu();
+});
+
+// ── DATABASE OPERATIONS ──
+async function loadAllData() {
+  if (!currentUser) return;
+  const uid_ = currentUser.id;
+
+  const [txRes, vaultRes, recRes, walletRes] = await Promise.all([
+    sb.from('transactions').select('*').eq('user_id', uid_).order('date', { ascending: false }),
+    sb.from('vaults').select('*').eq('user_id', uid_).order('created_at', { ascending: true }),
+    sb.from('recurring').select('*').eq('user_id', uid_).order('created_at', { ascending: true }),
+    sb.from('profiles').select('wallet').eq('id', uid_).single(),
+  ]);
+
+  cache.transactions = txRes.data || [];
+  cache.vaults = vaultRes.data || [];
+  cache.recurring = recRes.data || [];
+  cache.wallet = walletRes.data?.wallet ?? null;
+}
+
+async function dbInsert(table, data) {
+  const { data: result, error } = await sb.from(table).insert({ ...data, user_id: currentUser.id }).select().single();
+  if (error) throw error;
+  return result;
+}
+
+async function dbUpdate(table, id, data) {
+  const { error } = await sb.from(table).update(data).eq('id', id).eq('user_id', currentUser.id);
+  if (error) throw error;
+}
+
+async function dbDelete(table, id) {
+  const { error } = await sb.from(table).delete().eq('id', id).eq('user_id', currentUser.id);
+  if (error) throw error;
+}
+
+async function dbUpdateProfile(data) {
+  const { error } = await sb.from('profiles').upsert({ id: currentUser.id, ...data });
+  if (error) throw error;
+}
+
+// ── PAGE NAVIGATION ──
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  const nav = document.getElementById('nav-'+id);
+  if (nav) nav.classList.add('active');
+  if (id==='dashboard') renderDashboard();
+  if (id==='transactions') renderTransactions();
+  if (id==='vaults') renderVaults();
+  if (id==='recurring') renderRecurring();
+}
+
+// ── FILTER UTILS ──
+function filterByPeriod(txs, period) {
+  const now = new Date();
+  return txs.filter(tx => {
+    const d = new Date(tx.date+'T12:00:00');
+    if (period==='day') return d.toDateString()===now.toDateString();
+    if (period==='week') { const s=new Date(now); s.setDate(now.getDate()-now.getDay()); return d>=s; }
+    if (period==='month') return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();
+    return true;
+  });
+}
+
+// ── DASHBOARD ──
+function renderDashboard() {
+  const allTx = cache.transactions;
+  const monthTx = filterByPeriod(allTx,'month');
+  const totalIncome = allTx.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const totalExpense = allTx.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const balance = totalIncome - totalExpense;
+  const mInc = monthTx.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const mExp = monthTx.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const recInc = cache.recurring.filter(r=>r.type==='income').reduce((s,r)=>s+r.amount,0);
+  const recExp = cache.recurring.filter(r=>r.type==='expense').reduce((s,r)=>s+r.amount,0);
+  const recBal = recInc - recExp;
+  const expByCat = {};
+  allTx.filter(t=>t.type==='expense').forEach(t => { expByCat[t.category]=(expByCat[t.category]||0)+t.amount; });
+  const sortedCats = Object.entries(expByCat).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  const barData = getLast6MonthsData();
+  const recentTx = allTx.slice(0,5);
+  const bClass = balance>0?'positive':balance<0?'negative':'neutral';
+  const bPrefix = balance>0?'+':'';
+  const walletVal = cache.wallet;
+  const now = new Date();
+  const monthName = now.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+
+  document.getElementById('dashboard-content').innerHTML = `
+    <div class="balance-hero">
+      <div class="balance-label">Saldo Total (histórico)</div>
+      <div class="balance-amount ${bClass}">${bPrefix}${fmt(balance)}</div>
+      <div class="balance-date">Atualizado agora • ${monthName}</div>
+    </div>
+    <div class="wallet-card" onclick="openWalletModal()">
+      <div>
+        <div class="wallet-label">💵 Na Carteira Agora</div>
+        <div class="wallet-value">${walletVal!=null?fmt(walletVal):'—'}</div>
+        <div class="wallet-edit-hint">Toque para ${walletVal!=null?'atualizar':'definir'}</div>
+      </div>
+      <div class="wallet-icon">👛</div>
+    </div>
+    <div class="stat-row">
+      <div class="stat-card"><div class="stat-icon">💚</div><div class="stat-label">Entradas (mês)</div><div class="stat-value income">${fmtC(mInc)}</div></div>
+      <div class="stat-card"><div class="stat-icon">❤️</div><div class="stat-label">Saídas (mês)</div><div class="stat-value expense">${fmtC(mExp)}</div></div>
+    </div>
+    ${cache.recurring.length>0?`
+    <div class="card" style="margin-bottom:16px">
+      <div class="section-title">Fixos Mensais <a href="#" onclick="showPage('recurring');return false">Gerenciar</a></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)">
+        <span style="font-size:13px;color:var(--text3)">Receitas fixas</span>
+        <span style="font-family:var(--font-display);font-size:15px;font-weight:700;color:var(--green)">+${fmt(recInc)}</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)">
+        <span style="font-size:13px;color:var(--text3)">Despesas fixas</span>
+        <span style="font-family:var(--font-display);font-size:15px;font-weight:700;color:var(--red)">-${fmt(recExp)}</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0 0">
+        <span style="font-size:13px;font-weight:600">Sobra fixa/mês</span>
+        <span style="font-family:var(--font-display);font-size:15px;font-weight:700;color:${recBal>=0?'var(--green)':'var(--red)'}">${recBal>=0?'+':''}${fmt(recBal)}</span>
+      </div>
+    </div>`:`
+    <div class="card" style="margin-bottom:16px;text-align:center;padding:18px">
+      <div style="font-size:13px;color:var(--text3)">🔁 Cadastre <a href="#" onclick="showPage('recurring');return false" style="color:var(--accent)">receitas e despesas fixas</a> para ver o resumo aqui</div>
+    </div>`}
+    ${sortedCats.length>0?`
+    <div class="card" style="margin-bottom:16px">
+      <div class="section-title">Gastos por Categoria</div>
+      <div class="chart-wrap"><canvas id="chart-pie"></canvas></div>
+      <div class="chart-legend" id="pie-legend"></div>
+    </div>`:''}
+    ${barData.some(d=>d.income>0||d.expense>0)?`
+    <div class="card" style="margin-bottom:16px">
+      <div class="section-title">Últimos 6 meses</div>
+      <div class="chart-wrap"><canvas id="chart-bar"></canvas></div>
+    </div>`:''}
+    <div class="card">
+      <div class="section-title">Transações Recentes <a href="#" onclick="showPage('transactions');return false">Ver todas</a></div>
+      ${recentTx.length>0?recentTx.map(tx=>renderTxHTML(tx)).join(''):'<div class="empty-state"><div class="empty-icon">📭</div><div class="empty-text">Nenhuma transação ainda</div></div>'}
+    </div>`;
+  setTimeout(() => {
+    if (sortedCats.length>0) renderPieChart(sortedCats);
+    if (barData.some(d=>d.income>0||d.expense>0)) renderBarChart(barData);
+  }, 50);
+}
+
+function getLast6MonthsData() {
+  const now = new Date(), months = [];
+  for (let i=5;i>=0;i--) {
+    const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+    months.push({ month:d.getMonth(), year:d.getFullYear(), label:d.toLocaleDateString('pt-BR',{month:'short'}), income:0, expense:0 });
+  }
+  cache.transactions.forEach(tx => {
+    const d = new Date(tx.date+'T12:00:00');
+    const m = months.find(mo=>mo.month===d.getMonth()&&mo.year===d.getFullYear());
+    if (m) { if (tx.type==='income') m.income+=tx.amount; else m.expense+=tx.amount; }
+  });
+  return months;
+}
+
+function renderPieChart(cats) {
+  const canvas = document.getElementById('chart-pie'); if (!canvas) return;
+  if (chartPie) chartPie.destroy();
+  const labels = cats.map(([id])=>getCatInfo(id).icon+' '+getCatInfo(id).label);
+  const data = cats.map(([,v])=>v);
+  const colors = cats.map(([id])=>CAT_COLORS[id]||'#888');
+  chartPie = new Chart(canvas, { type:'doughnut', data:{ labels, datasets:[{ data, backgroundColor:colors, borderWidth:2, borderColor:'#12151f' }] }, options:{ cutout:'68%', plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>' '+fmt(ctx.raw)}} }, animation:{animateRotate:true,duration:600} } });
+  const legend = document.getElementById('pie-legend');
+  if (legend) legend.innerHTML = cats.map(([id,val]) => `<div class="legend-item"><div class="legend-dot" style="background:${CAT_COLORS[id]||'#888'}"></div>${getCatInfo(id).label}: ${fmtC(val)}</div>`).join('');
+}
+
+function renderBarChart(data) {
+  const canvas = document.getElementById('chart-bar'); if (!canvas) return;
+  if (chartBar) chartBar.destroy();
+  chartBar = new Chart(canvas, { type:'bar', data:{ labels:data.map(d=>d.label), datasets:[{ label:'Entradas', data:data.map(d=>d.income), backgroundColor:'rgba(45,214,122,.7)', borderRadius:6 },{ label:'Saídas', data:data.map(d=>d.expense), backgroundColor:'rgba(255,92,122,.7)', borderRadius:6 }] }, options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{color:'#9ba3c8',font:{size:11}}},tooltip:{callbacks:{label:ctx=>' '+fmt(ctx.raw)}}}, scales:{ x:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#9ba3c8',font:{size:11}}}, y:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#9ba3c8',font:{size:11},callback:v=>fmtC(v)}} } } });
+}
+
+function renderTxHTML(tx, showDelete=false) {
+  const cat = getCatInfo(tx.category);
+  const color = CAT_COLORS[tx.category]||'#888';
+  const sign = tx.type==='income'?'+':'-';
+  const d = new Date(tx.date+'T12:00:00');
+  const dateStr = d.toLocaleDateString('pt-BR',{day:'2-digit',month:'short'});
+  return `<div class="tx-item">
+    <div class="tx-icon" style="background:${color}22;color:${color}">${cat.icon}</div>
+    <div class="tx-info"><div class="tx-name">${tx.name}</div><div class="tx-cat">${cat.label}</div></div>
+    <div class="tx-right" style="display:flex;align-items:center;gap:8px">
+      <div><div class="tx-amount ${tx.type}">${sign}${fmt(tx.amount)}</div><div class="tx-date">${dateStr}</div></div>
+      ${showDelete?`<button class="delete-btn" onclick="deleteTx('${tx.id}')">✕</button>`:''}
+    </div>
+  </div>`;
+}
+
+// ── TRANSACTIONS ──
+function openTxModal() {
+  currentTxType='income'; selectedCat=null;
+  document.getElementById('tx-name').value='';
+  document.getElementById('tx-amount').value='';
+  document.getElementById('tx-date').value=today();
+  document.getElementById('tx-modal-title').textContent='Nova Transação';
+  renderTxTypeBtns(); renderCatChips();
+  document.getElementById('tx-modal').classList.add('open');
+}
+function closeTxModal() { document.getElementById('tx-modal').classList.remove('open'); }
+function setTxType(type) { currentTxType=type; selectedCat=null; renderTxTypeBtns(); renderCatChips(); }
+function renderTxTypeBtns() {
+  document.getElementById('tx-type-income').className='toggle-btn'+(currentTxType==='income'?' active-income':'');
+  document.getElementById('tx-type-expense').className='toggle-btn'+(currentTxType==='expense'?' active-expense':'');
+}
+function renderCatChips() {
+  const cats = currentTxType==='income'?CATS_INCOME:CATS_EXPENSE;
+  const incDiv = document.getElementById('cat-chips-income');
+  const expDiv = document.getElementById('cat-chips-expense');
+  const div = currentTxType==='income'?incDiv:expDiv;
+  const other = currentTxType==='income'?expDiv:incDiv;
+  other.style.display='none'; div.style.display='flex';
+  div.innerHTML = cats.map(c=>`<span class="cat-chip${selectedCat===c.id?' selected':''}" onclick="selectCat('${c.id}')">${c.icon} ${c.label}</span>`).join('');
+}
+function selectCat(id) { selectedCat=id; renderCatChips(); }
+
+async function saveTx() {
+  const name = document.getElementById('tx-name').value.trim();
+  const amount = parseFloat(document.getElementById('tx-amount').value);
+  const date = document.getElementById('tx-date').value;
+  if (!name) { showToast('Informe uma descrição','error'); return; }
+  if (!amount||amount<=0) { showToast('Informe um valor válido','error'); return; }
+  if (!date) { showToast('Informe uma data','error'); return; }
+  const category = selectedCat||(currentTxType==='income'?'outros_r':'outros_d');
+  const btn = document.getElementById('tx-save-btn');
+  btn.disabled=true; btn.textContent='Salvando...';
+  try {
+    const result = await dbInsert('transactions', { name, amount, date, type:currentTxType, category });
+    cache.transactions.unshift(result);
+    cache.transactions.sort((a,b)=>new Date(b.date)-new Date(a.date));
+    closeTxModal();
+    showToast(currentTxType==='income'?'💚 Receita adicionada!':'❤️ Despesa adicionada!');
+    renderDashboard();
+  } catch(e) { showToast('Erro ao salvar','error'); }
+  btn.disabled=false; btn.textContent='Salvar';
+}
+
+function renderTransactions() {
+  let txs = filterByPeriod(cache.transactions, currentPeriod);
+  if (currentCatFilter!=='all') txs = txs.filter(t=>t.category===currentCatFilter);
+  const usedCats = [...new Set(cache.transactions.map(t=>t.category))];
+  const row = document.getElementById('cat-filter-row');
+  row.innerHTML = `<span class="filter-pill ${currentCatFilter==='all'?'active':''}" onclick="setCatFilter('all',this)">Todos</span>` +
+    usedCats.map(id => { const c=getCatInfo(id); return `<span class="filter-pill ${currentCatFilter===id?'active':''}" onclick="setCatFilter('${id}',this)">${c.icon} ${c.label}</span>`; }).join('');
+  const list = document.getElementById('tx-list');
+  if (txs.length===0) { list.innerHTML='<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-text">Nenhuma transação neste período</div></div>'; return; }
+  list.innerHTML = '<div class="card" style="padding:4px 20px">'+txs.map(tx=>renderTxHTML(tx,true)).join('')+'</div>';
+}
+function setPeriod(p,el) { currentPeriod=p; document.querySelectorAll('.period-btn').forEach(b=>b.classList.remove('active')); el.classList.add('active'); renderTransactions(); }
+function setCatFilter(id,el) { currentCatFilter=id; renderTransactions(); }
+async function deleteTx(id) {
+  try { await dbDelete('transactions',id); cache.transactions=cache.transactions.filter(t=>t.id!==id); renderTransactions(); showToast('Transação removida','error'); } catch { showToast('Erro ao remover','error'); }
+}
+
+// ── WALLET ──
+function openWalletModal() { document.getElementById('wallet-amount').value=cache.wallet!=null?cache.wallet:''; document.getElementById('wallet-modal').classList.add('open'); }
+function closeWalletModal() { document.getElementById('wallet-modal').classList.remove('open'); }
+async function saveWallet() {
+  const val = parseFloat(document.getElementById('wallet-amount').value);
+  if (isNaN(val)||val<0) { showToast('Valor inválido','error'); return; }
+  try { await dbUpdateProfile({ wallet: val }); cache.wallet=val; closeWalletModal(); showToast('💵 Carteira atualizada!'); renderDashboard(); } catch { showToast('Erro ao salvar','error'); }
+}
+
+// ── VAULTS ──
+function openVaultModal() {
+  document.getElementById('vault-name').value=''; document.getElementById('vault-target').value=''; document.getElementById('vault-initial').value='0';
+  const picker = document.getElementById('vault-icon-picker');
+  picker.innerHTML = VAULT_ICONS.map((ic,i)=>`<span class="cat-chip${i===0?' selected':''}" onclick="selectVaultIcon('${ic}',this)">${ic}</span>`).join('');
+  document.getElementById('vault-modal').classList.add('open');
+}
+function closeVaultModal() { document.getElementById('vault-modal').classList.remove('open'); }
+function selectVaultIcon(ic,el) { document.querySelectorAll('#vault-icon-picker .cat-chip').forEach(c=>c.classList.remove('selected')); el.classList.add('selected'); }
+async function saveVault() {
+  const name=document.getElementById('vault-name').value.trim();
+  const target=parseFloat(document.getElementById('vault-target').value);
+  const current=parseFloat(document.getElementById('vault-initial').value)||0;
+  const icon=document.querySelector('#vault-icon-picker .cat-chip.selected')?.textContent||'🎯';
+  if (!name) { showToast('Informe um nome','error'); return; }
+  if (!target||target<=0) { showToast('Informe um valor alvo','error'); return; }
+  try { const result=await dbInsert('vaults',{name,target,current,icon}); cache.vaults.push(result); closeVaultModal(); showToast('🔐 Meta criada!'); renderVaults(); } catch { showToast('Erro ao criar meta','error'); }
+}
+function renderVaults() {
+  const list = document.getElementById('vault-list');
+  if (cache.vaults.length===0) { list.innerHTML='<div class="empty-state"><div class="empty-icon">🎯</div><div class="empty-text">Crie sua primeira meta financeira</div></div>'; return; }
+  list.innerHTML = cache.vaults.map(v => {
+    const pct=Math.min(100,(v.current/v.target)*100);
+    const rem=Math.max(0,v.target-v.current);
+    return `<div class="vault-card">
+      <div style="font-size:32px;margin-bottom:8px">${v.icon}</div>
+      <div class="vault-name">${v.name}</div>
+      <div class="vault-meta"><span>Meta: ${fmt(v.target)}</span><span>Falta: ${fmt(rem)}</span></div>
+      <div class="vault-amounts"><div class="vault-current">${fmt(v.current)}</div><div class="vault-target">de ${fmt(v.target)}</div></div>
+      <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+      <div class="vault-pct">${pct.toFixed(1)}% concluído</div>
+      <div class="vault-actions">
+        <button class="btn btn-green btn-sm" style="flex:1" onclick="openVaultAdd('${v.id}')">+ Adicionar</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteVault('${v.id}')">Excluir</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function openVaultAdd(id) { editingVaultId=id; const v=cache.vaults.find(v=>v.id===id); document.getElementById('vault-add-title').textContent=`Adicionar ao ${v.icon} ${v.name}`; document.getElementById('vault-add-amount').value=''; document.getElementById('vault-add-modal').classList.add('open'); }
+function closeVaultAddModal() { document.getElementById('vault-add-modal').classList.remove('open'); editingVaultId=null; }
+async function confirmVaultAdd() {
+  const amount=parseFloat(document.getElementById('vault-add-amount').value);
+  if (!amount||amount<=0) { showToast('Valor inválido','error'); return; }
+  const v=cache.vaults.find(v=>v.id===editingVaultId); if (!v) return;
+  const newCurrent=Math.min(v.target,v.current+amount);
+  try { await dbUpdate('vaults',v.id,{current:newCurrent}); v.current=newCurrent; closeVaultAddModal(); showToast('💰 Valor adicionado ao cofre!'); renderVaults(); if(v.current>=v.target) setTimeout(()=>showToast('🎉 Meta atingida! Parabéns!'),800); } catch { showToast('Erro ao atualizar','error'); }
+}
+async function deleteVault(id) {
+  if (!confirm('Excluir esta meta?')) return;
+  try { await dbDelete('vaults',id); cache.vaults=cache.vaults.filter(v=>v.id!==id); renderVaults(); showToast('Meta removida','error'); } catch { showToast('Erro ao excluir','error'); }
+}
+
+// ── RECURRING ──
+function openRecurringModal() {
+  currentRecType='income'; selectedRecCat=null;
+  ['rec-name','rec-amount','rec-day'].forEach(id=>document.getElementById(id).value='');
+  renderRecTypeBtns(); renderRecCatChips();
+  document.getElementById('recurring-modal').classList.add('open');
+}
+function closeRecurringModal() { document.getElementById('recurring-modal').classList.remove('open'); }
+function setRecType(type) { currentRecType=type; selectedRecCat=null; renderRecTypeBtns(); renderRecCatChips(); }
+function renderRecTypeBtns() {
+  document.getElementById('rec-type-income').className='toggle-btn'+(currentRecType==='income'?' active-income':'');
+  document.getElementById('rec-type-expense').className='toggle-btn'+(currentRecType==='expense'?' active-expense':'');
+}
+function renderRecCatChips() {
+  const cats=currentRecType==='income'?CATS_INCOME:CATS_EXPENSE;
+  const div=document.getElementById('rec-cat-chips-'+currentRecType);
+  const other=document.getElementById('rec-cat-chips-'+(currentRecType==='income'?'expense':'income'));
+  other.style.display='none'; div.style.display='flex';
+  div.innerHTML=cats.map(c=>`<span class="cat-chip${selectedRecCat===c.id?' selected':''}" onclick="selectRecCat('${c.id}')">${c.icon} ${c.label}</span>`).join('');
+}
+function selectRecCat(id) { selectedRecCat=id; renderRecCatChips(); }
+async function saveRecurring() {
+  const name=document.getElementById('rec-name').value.trim();
+  const amount=parseFloat(document.getElementById('rec-amount').value);
+  const day=parseInt(document.getElementById('rec-day').value)||1;
+  if (!name) { showToast('Informe uma descrição','error'); return; }
+  if (!amount||amount<=0) { showToast('Informe um valor válido','error'); return; }
+  const category=selectedRecCat||(currentRecType==='income'?'outros_r':'outros_d');
+  try { const result=await dbInsert('recurring',{name,amount,day,type:currentRecType,category}); cache.recurring.push(result); closeRecurringModal(); showToast(currentRecType==='income'?'💚 Receita fixa adicionada!':'❤️ Despesa fixa adicionada!'); renderRecurring(); } catch { showToast('Erro ao salvar','error'); }
+}
+function setRecFilter(f,el) { currentRecFilter=f; document.querySelectorAll('#rec-filter-row .filter-pill').forEach(p=>p.classList.remove('active')); el.classList.add('active'); renderRecurring(); }
+function renderRecurring() {
+  let items=cache.recurring;
+  if (currentRecFilter!=='all') items=items.filter(r=>r.type===currentRecFilter);
+  const list=document.getElementById('recurring-list');
+  if (items.length===0) { list.innerHTML='<div class="empty-state"><div class="empty-icon">🔁</div><div class="empty-text">Nenhum item fixo cadastrado</div></div>'; return; }
+  const grp=(arr,label)=>{
+    if (!arr.length) return '';
+    const total=arr.reduce((s,r)=>s+r.amount,0);
+    return `<div class="card" style="margin-bottom:12px">
+      <div class="section-title" style="margin-bottom:4px">${label} <span style="font-family:var(--font-display);color:${label.includes('Receita')?'var(--green)':'var(--red)'}">${label.includes('Receita')?'+':'-'}${fmt(total)}/mês</span></div>
+      ${arr.map(r=>{const cat=getCatInfo(r.category);const color=CAT_COLORS[r.category]||'#888';const sign=r.type==='income'?'+':'-';return `<div class="rec-item"><div class="tx-icon" style="background:${color}22;color:${color}">${cat.icon}</div><div class="tx-info"><div class="tx-name">${r.name}</div><div style="display:flex;gap:6px;align-items:center;margin-top:3px"><span class="rec-badge ${r.type}">${r.type==='income'?'Receita':'Despesa'}</span><span class="rec-day-badge">Dia ${r.day}</span></div></div><div class="tx-right" style="display:flex;align-items:center;gap:8px"><div><div class="tx-amount ${r.type}">${sign}${fmt(r.amount)}</div><div class="tx-date">mensal</div></div><button class="delete-btn" onclick="deleteRecurring('${r.id}')">✕</button></div></div>`;}).join('')}
+    </div>`;
+  };
+  list.innerHTML = grp(items.filter(r=>r.type==='income'),'💚 Receitas Fixas') + grp(items.filter(r=>r.type==='expense'),'❤️ Despesas Fixas');
+}
+async function applyRecurringToMonth() {
+  if (!cache.recurring.length) { showToast('Nenhum item fixo cadastrado','error'); return; }
+  const now=new Date();
+  const monthStr=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  const alreadyApplied=cache.transactions.some(t=>t.recurring_month===monthStr);
+  if (alreadyApplied) { showToast('Fixos já aplicados neste mês!','error'); return; }
+  try {
+    const inserts = cache.recurring.map(r => {
+      const day=Math.min(r.day,28);
+      const date=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+      return { name:r.name+' (fixo)', amount:r.amount, date, type:r.type, category:r.category, user_id:currentUser.id, recurring_month:monthStr };
+    });
+    const { data, error } = await sb.from('transactions').insert(inserts).select();
+    if (error) throw error;
+    cache.transactions.unshift(...(data||[]));
+    cache.transactions.sort((a,b)=>new Date(b.date)-new Date(a.date));
+    showToast(`✅ ${inserts.length} item(s) aplicado(s) ao mês!`);
+    renderRecurring(); renderDashboard();
+  } catch { showToast('Erro ao aplicar fixos','error'); }
+}
+async function deleteRecurring(id) {
+  try { await dbDelete('recurring',id); cache.recurring=cache.recurring.filter(r=>r.id!==id); renderRecurring(); showToast('Item fixo removido','error'); } catch { showToast('Erro ao remover','error'); }
+}
+
+// ── SETTINGS ──
+function exportData() {
+  const blob=new Blob([JSON.stringify(cache,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='finvault-backup.json'; a.click(); URL.revokeObjectURL(url);
+  showToast('📤 Dados exportados!');
+}
+async function clearAllData() {
+  if (!confirm('Tem certeza? Todos os dados serão apagados do banco.')) return;
+  try {
+    await Promise.all([
+      sb.from('transactions').delete().eq('user_id',currentUser.id),
+      sb.from('vaults').delete().eq('user_id',currentUser.id),
+      sb.from('recurring').delete().eq('user_id',currentUser.id),
+      sb.from('profiles').update({wallet:null}).eq('id',currentUser.id),
+    ]);
+    cache={transactions:[],vaults:[],recurring:[],wallet:null};
+    showToast('Dados apagados','error'); renderDashboard();
+  } catch { showToast('Erro ao limpar dados','error'); }
+}
+
+// ── NOTIFICATIONS ──
+function openNotifModal() { document.getElementById('notif-modal').classList.add('open'); }
+function toggleNotif(type,val) {
+  if (val&&'Notification' in window) { Notification.requestPermission().then(p=>{ if(p==='granted') showToast('🔔 Lembrete ativado!'); else { document.getElementById('notif-'+type).checked=false; showToast('Permissão negada','error'); } }); }
+}
+
+// ── MODALS CLOSE ON OVERLAY ──
+document.querySelectorAll('.modal-overlay').forEach(o => o.addEventListener('click', e => { if(e.target===o) o.classList.remove('open'); }));
+
+// ── SERVICE WORKER ──
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+
+// ── BOOT ──
+(async () => {
+  showLoading();
+
+  // Handle OAuth redirect
+  const { data: { session: redirectSession } } = await sb.auth.getSession();
+
+  sb.auth.onAuthStateChange(async (event, session) => {
+    if (session) {
+      setupUserUI(session.user);
+      showLoading();
+      await loadAllData();
+      renderCatChips(); renderRecCatChips();
+      showApp();
+      renderDashboard();
+    } else {
+      showAuth();
+    }
+  });
+
+  if (!redirectSession) showAuth();
+})();
+</script>
+</body>
+</html>

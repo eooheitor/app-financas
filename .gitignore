@@ -1,0 +1,17 @@
+# Nunca versionar
+.env
+.env.local
+.env*.local
+
+# index.html é gerado no build — não versionar o arquivo com as chaves injetadas
+public/index.html
+
+# Node
+node_modules/
+
+# Vercel
+.vercel/
+
+# OS
+.DS_Store
+Thumbs.db
